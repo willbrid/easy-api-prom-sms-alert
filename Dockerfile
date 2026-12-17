@@ -1,4 +1,7 @@
-FROM golang:1.27.3-alpine3.24 AS builder
+# syntax=docker/dockerfile:1
+# check=skip=SecretsUsedInArgOrEnv
+
+FROM golang:1.27.5-alpine3.25 AS builder
 
 WORKDIR /build
 
@@ -8,19 +11,17 @@ RUN go mod download
 
 RUN GO111MODULE=on CGO_ENABLED=0 GOOS=linux go build -o easy-api-prom-sms-alert ./cmd
 
-FROM alpine:3.24
+FROM alpine:3.25.1
 
-COPY --from=builder /build/easy-api-prom-sms-alert /usr/local/bin
-COPY --from=builder /build/entrypoint.sh /usr/local/bin
-RUN chmod +x /usr/local/bin/entrypoint.sh
+RUN apk add --no-cache ca-certificates \
+    && mkdir -p /etc/easy-api-prom-sms-alert/tls
 
-RUN mkdir /etc/easy-api-prom-sms-alert
-RUN mkdir /etc/easy-api-prom-sms-alert/tls
+COPY --from=builder --chmod=755 /build/easy-api-prom-sms-alert /usr/local/bin
+COPY --from=builder --chmod=755 /build/entrypoint.sh /usr/local/bin
+
 COPY --from=builder --chown=nobody /build/fixtures/config.default.yaml /etc/easy-api-prom-sms-alert/config.yaml
 COPY --from=builder --chown=nobody /build/fixtures/tls/server.crt /etc/easy-api-prom-sms-alert/tls/server.crt
 COPY --from=builder --chown=nobody /build/fixtures/tls/server.key /etc/easy-api-prom-sms-alert/tls/server.key
-
-RUN apk update && apk add --no-cache ca-certificates
 
 ENV EASY_API_PROM_SMS_ALERT_CONFIG_FILE="/etc/easy-api-prom-sms-alert/config.yaml"
 ENV EASY_API_PROM_SMS_ALERT_PORT=5957
